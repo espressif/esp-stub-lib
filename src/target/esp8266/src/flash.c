@@ -105,6 +105,12 @@ void stub_target_flash_write_enable(void)
         ;
 }
 
+/* The ESP8266 ROM has neither rom_spiflash_legacy_funcs nor esp_rom_spi_set_address_bit_len. */
+void stub_target_flash_set_erase_addr_bit_len(bool block)
+{
+    (void)block;
+}
+
 void stub_target_flash_write_encrypted_enable(void)
 {
     // Empty weak function for targets that does not support AES-XTS
