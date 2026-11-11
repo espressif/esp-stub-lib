@@ -15,7 +15,31 @@
 
 #define SPI_INTERNAL 0
 
+/* The ESP32-C3 ROM struct starts at read_sub_len, without the address bit lengths of the newer chips.
+ * Layout matches esp-idf esp32c3/rom/spi_flash.h spiflash_legacy_funcs_t. */
+typedef struct {
+    uint32_t read_sub_len;
+    uint32_t write_sub_len;
+    void *unlock;
+    void *erase_sector;
+    void *erase_block;
+    void *read;
+    void *write;
+    void *encrypt_write;
+    void *check_sus;
+    void *wren;
+    void *wait_idle;
+} esp32c3_rom_spiflash_legacy_funcs_t;
+
+extern esp32c3_rom_spiflash_legacy_funcs_t *esp32c3_rom_spiflash_legacy_funcs;
 extern uint32_t esp_rom_efuse_get_flash_gpio_info(void);
+
+/* ROM table is not writable under the app PMP. Copy it into stub RAM, point the
+ * ROM pointer at that copy for the length update, and put the pointer back on
+ * deinit. The copy dies with the stub; the app must not keep it. */
+static esp32c3_rom_spiflash_legacy_funcs_t s_funcs;
+static esp32c3_rom_spiflash_legacy_funcs_t *s_funcs_orig;
+static bool s_funcs_redirected;
 
 uint32_t stub_target_flash_get_spiconfig_efuse(void)
 {
@@ -31,4 +55,26 @@ void stub_target_spi_wait_ready(void)
     while (REG_GET_FIELD(SPI_MEM_CMD_REG(FLASH_SPI_NUM), SPI_MEM_MST_ST)) {
         /* busy wait */
     }
+}
+
+void stub_target_flash_deinit(const void *state)
+{
+    if (s_funcs_redirected && s_funcs_orig) {
+        esp32c3_rom_spiflash_legacy_funcs = s_funcs_orig;
+        s_funcs_orig = NULL;
+        s_funcs_redirected = false;
+    }
+    stub_target_flash_state_restore(state);
+}
+
+void stub_target_flash_set_rom_bytes_per_cmd(uint32_t bytes)
+{
+    if (!s_funcs_redirected) {
+        s_funcs_orig = esp32c3_rom_spiflash_legacy_funcs;
+        s_funcs = *s_funcs_orig;
+        esp32c3_rom_spiflash_legacy_funcs = &s_funcs;
+        s_funcs_redirected = true;
+    }
+    s_funcs.read_sub_len = bytes;
+    s_funcs.write_sub_len = bytes;
 }
