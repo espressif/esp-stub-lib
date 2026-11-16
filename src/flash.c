@@ -31,6 +31,21 @@ extern void *memcpy(void *dest, const void *src, size_t n);
 /* The ROM reads 16 and programs 32 bytes per command, the SPI data buffer holds 64 (as ESP-IDF uses) */
 #define FLASH_ROM_BYTES_PER_CMD 64U
 
+/* 40 MHz on 80 MHz sources and 48 MHz on 48 MHz sources, the ESP-IDF default flash frequencies */
+#define FLASH_MAX_FREQ_MHZ      48U
+
+static bool s_fast_read;
+
+/* The ROM attach leaves slow reads (0x03) at a quarter of the MSPI core clock. Not all flash chips
+ * specify 0x03 up to FLASH_MAX_FREQ_MHZ, so reads then use fast read (0x0B). Only called from
+ * stub_lib_flash_enable_fast_read(), never automatically: the raised clock is not restored. */
+void stub_lib_flash_enable_fast_read(void)
+{
+    uint32_t src_freq_mhz = stub_target_flash_get_src_freq_mhz();
+    s_fast_read =
+        stub_target_flash_set_clk_div((uint8_t)((src_freq_mhz + FLASH_MAX_FREQ_MHZ - 1) / FLASH_MAX_FREQ_MHZ));
+}
+
 // For flash size > 16MB, we use 4-byte addressing, only some targets support this.
 static bool large_flash_mode = false;
 
@@ -128,6 +143,7 @@ void stub_lib_flash_deinit(const void *state)
         stub_target_flash_set_4byte_cache_mode(false);
         large_flash_mode = false;
     }
+    s_fast_read = false;
     stub_target_flash_deinit(state);
 }
 
@@ -156,7 +172,13 @@ int stub_lib_flash_read_buff(uint32_t addr, void *buffer, uint32_t size)
         return stub_target_flash_4byte_read(FLASH_SPI_NUM, addr, buffer, size);
     }
 
-    return stub_target_flash_read_buff(addr, buffer, size);
+    if (!s_fast_read) {
+        return stub_target_flash_read_buff(addr, buffer, size);
+    }
+    stub_target_flash_set_fast_read(true);
+    int res = stub_target_flash_read_buff(addr, buffer, size);
+    stub_target_flash_set_fast_read(false);
+    return res;
 }
 
 int stub_lib_flash_write_buff(uint32_t addr, const void *buffer, uint32_t size, bool encrypt)

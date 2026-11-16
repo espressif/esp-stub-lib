@@ -188,6 +188,7 @@ static int __attribute__((unused)) handle_test_flash(void)
     stub_lib_flash_get_config(&flash_config);
     (void)stub_lib_flash_update_config(&flash_config);
     stub_lib_flash_attach(0, false);
+    stub_lib_flash_enable_fast_read();
     (void)stub_lib_flash_read_buff(0x1000, buffer, sizeof(buffer));
     (void)stub_lib_flash_write_buff(0x10000, buffer, sizeof(buffer), 0);
     (void)stub_lib_flash_erase_area(0x20000, 0x10000);

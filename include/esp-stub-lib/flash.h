@@ -49,6 +49,19 @@ int stub_lib_flash_update_config(stub_lib_flash_config_t *config);
 void stub_lib_flash_attach(uint32_t ishspi, bool legacy);
 
 /**
+ * @brief Raise the SPI1 flash clock and use fast reads.
+ *
+ * Sets the SPI1 clock to at most 48 MHz and makes stub_lib_flash_read_buff()
+ * use fast read (0x0B), or dual output (0x3B) where supported, instead of
+ * the slow read (0x03) the ROM attach leaves.
+ *
+ * Not called by stub_lib_flash_init() or stub_lib_flash_attach(), and not
+ * undone by stub_lib_flash_deinit(). Call after init, and again after
+ * attach, as the ROM attach sets its own clock.
+ */
+void stub_lib_flash_enable_fast_read(void);
+
+/**
  * @brief Return the size in bytes of the target-specific flash state buffer.
  *
  * The caller must allocate at least this many bytes, aligned to uint32_t, and
