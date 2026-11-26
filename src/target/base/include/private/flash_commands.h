@@ -17,6 +17,10 @@
  * - CMD_WREN:                 Write Enable
  * - CMD_READ:                 Read Data
  * - CMD_FSTRD4B:              Fast Read (4-byte address)
+ * - CMD_FASTRD_QIO_4B:        Fast Read QIO (4-byte address)
+ * - CMD_FASTRD_DIO_4B:        Fast Read DIO (4-byte address)
+ * - CMD_FASTRD_QUAD_4B:       Fast Read Quad (4-byte address)
+ * - CMD_FASTRD_DUAL_4B:       Fast Read Dual (4-byte address)
  * - CMD_PROGRAM_PAGE:         Page Program
  * - CMD_PROGRAM_PAGE_4B:      Page Program (4-byte address)
  * - CMD_SECTOR_ERASE:         Sector Erase
@@ -32,6 +36,10 @@
 #define CMD_WREN                 0x06
 #define CMD_READ                 0x03
 #define CMD_FSTRD4B              0x0C
+#define CMD_FASTRD_QIO_4B        0xEC
+#define CMD_FASTRD_DIO_4B        0xBC
+#define CMD_FASTRD_QUAD_4B       0x6C
+#define CMD_FASTRD_DUAL_4B       0x3C
 #define CMD_PROGRAM_PAGE         0x02
 #define CMD_PROGRAM_PAGE_4B      0x12
 #define CMD_SECTOR_ERASE         0x20
