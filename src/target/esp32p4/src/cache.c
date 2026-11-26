@@ -15,19 +15,13 @@
 #include <target/cache.h>
 #include <target/mmu.h>
 
-#include <soc/cache_reg.h>
+#include <private/cache_sync.h>
 
-#define CACHE_MAP_L1_ICACHE_0 BIT(0)
-#define CACHE_MAP_L1_ICACHE_1 BIT(1)
-#define CACHE_MAP_L1_DCACHE   BIT(4)
-#define CACHE_MAP_L2_CACHE    BIT(5)
-#define CACHE_MAP_L1_ICACHE   (CACHE_MAP_L1_ICACHE_0 | CACHE_MAP_L1_ICACHE_1)
-#define CACHE_MAP_ALL         (CACHE_MAP_L1_ICACHE | CACHE_MAP_L1_DCACHE | CACHE_MAP_L2_CACHE)
+#include <soc/cache_reg.h>
 
 extern int Cache_Invalidate_All(uint32_t map);
 extern int Cache_Invalidate_Addr(uint32_t map, uint32_t addr, uint32_t size);
-extern void Cache_WriteBack_All(uint32_t map);
-extern int Cache_WriteBack_Addr(uint32_t map, uint32_t addr, uint32_t size);
+extern uint32_t Cache_Get_L2_Cache_Line_Size(void);
 
 extern uint32_t Cache_Suspend_L1_CORE0_ICache_Autoload(void);
 extern void Cache_Resume_L1_CORE0_ICache_Autoload(uint32_t autoload);
@@ -50,14 +44,17 @@ uint32_t stub_target_cache_get_caps(void)
     return STUB_CACHE_CAP_HAS_INVALIDATE_ADDR | STUB_CACHE_CAP_SHARED_IDCACHE;
 }
 
+/* Writeback is valid for data caches only, not the read-only L1 ICache. */
 void stub_target_cache_writeback_addr(uint32_t vaddr, uint32_t size)
 {
-    Cache_WriteBack_Addr(CACHE_MAP_L1_DCACHE | CACHE_MAP_L2_CACHE, vaddr, size);
+    /* The sync covers L1 and L2, and the L2 line can be 128 bytes. */
+    stub_target_cache_align_range(MAX(MIN_DCACHE_LINE_SIZE, Cache_Get_L2_Cache_Line_Size()), &vaddr, &size);
+    stub_target_cache_sync_twice(CACHE_MAP_DCACHE, vaddr, size, CACHE_WRITEBACK_ENA);
 }
 
 void stub_target_cache_writeback_all(void)
 {
-    Cache_WriteBack_All(CACHE_MAP_ALL);
+    stub_target_cache_sync_twice(CACHE_MAP_DCACHE, 0, 0, CACHE_WRITEBACK_ENA);
 }
 
 void stub_target_cache_invalidate_all(void)

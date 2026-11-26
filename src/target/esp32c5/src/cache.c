@@ -15,15 +15,14 @@
 #include <target/cache.h>
 #include <target/mmu.h>
 
+#include <private/cache_sync.h>
+
 #include <soc/cache_reg.h>
 #include <soc/spi_mem_compat.h>
 
 extern void ROM_Boot_Cache_Init(void);
-extern void Cache_Disable_Cache(void);
 extern void Cache_Invalidate_All(void);
-extern void Cache_WriteBack_All(void);
 extern int Cache_Invalidate_Addr(uint32_t addr, uint32_t size);
-extern int Cache_WriteBack_Addr(uint32_t addr, uint32_t size);
 extern void Cache_Freeze_Enable(int mode);
 extern void Cache_Freeze_Disable(void);
 
@@ -36,12 +35,13 @@ uint32_t stub_target_cache_get_caps(void)
 
 void stub_target_cache_writeback_all(void)
 {
-    Cache_WriteBack_All();
+    stub_target_cache_sync_twice(CACHE_MAP_FLASH_CACHE, 0, 0, CACHE_WRITEBACK_ENA);
 }
 
 void stub_target_cache_writeback_addr(uint32_t vaddr, uint32_t size)
 {
-    Cache_WriteBack_Addr(vaddr, size);
+    stub_target_cache_align_range(MIN_CACHE_LINE_SIZE, &vaddr, &size);
+    stub_target_cache_sync_twice(CACHE_MAP_FLASH_CACHE, vaddr, size, CACHE_WRITEBACK_ENA);
 }
 
 void stub_target_cache_invalidate_all(void)
