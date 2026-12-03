@@ -15,3 +15,6 @@
 #define SOC_RTC_MEM_SUPPORTED       1
 
 #define SOC_SPI_FLASH_4B_ADDR_SUPPORTED 1
+
+// Security Caps
+#define SOC_DS_SUPPORTED                1
