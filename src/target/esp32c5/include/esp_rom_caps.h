@@ -39,3 +39,5 @@
     (1) // ROM version of esprv_intc_int_set_threshold incorrectly assumes lowest MINTTHRESH is 0x1F, should be 0xF
 #define ESP_ROM_HAS_SUBOPTIMAL_NEWLIB_ON_MISALIGNED_MEMORY                                                             \
     (1) // ROM mem/str functions are not optimized well for misaligned memory access.
+
+#define ESP_ROM_SHA_ENABLE_RESETS_HMAC (1) // ROM ets_sha_enable() also resets HMAC, which drops a soft JTAG unlock
