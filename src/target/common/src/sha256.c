@@ -39,8 +39,9 @@ extern int ets_sha_finish(void *ctx, uint8_t *digest);
 /*
  * The ROM ets_sha_enable() on these chips also resets HMAC, which drops a JTAG
  * that was re-enabled with an HMAC token, and the debugger loses the target.
- * Enable SHA here instead. HMAC, DS and ECDSA hold SHA in reset, so they are
- * only taken out of reset, never put into it.
+ * Enable SHA here as the ROM does, but without the HMAC reset. HMAC, DS and
+ * ECDSA hold SHA in reset, so they are only taken out of reset. Only SHA itself
+ * is reset.
  */
 static void sha_enable(void)
 {
