@@ -14,6 +14,8 @@
 #include <target/cache.h>
 #include <target/mmu.h>
 
+#include <private/cache_sync.h>
+
 #include <soc/cache_reg.h>
 #include <soc/lp_aon_reg.h>
 #include <soc/spi_mem_compat.h>
@@ -22,14 +24,8 @@ extern void Cache_Freeze_Enable(uint32_t map, int mode);
 extern void Cache_Freeze_Disable(uint32_t map);
 extern void Cache_Invalidate_All(uint32_t map);
 extern int Cache_Invalidate_Addr(uint32_t map, uint32_t addr, uint32_t size);
-extern void Cache_WriteBack_All(void);
-extern int Cache_WriteBack_Addr(uint32_t addr, uint32_t size);
 extern void ROM_Boot_Cache_Init(void);
 
-#define CACHE_MAP_ICACHE0     BIT(0)
-#define CACHE_MAP_ICACHE1     BIT(1)
-#define CACHE_MAP_DCACHE      BIT(4)
-#define CACHE_MAP_ALL         (CACHE_MAP_ICACHE0 | CACHE_MAP_ICACHE1 | CACHE_MAP_DCACHE)
 #define CACHE_FREEZE_ACK_BUSY 0
 
 uint32_t stub_target_cache_get_caps(void)
@@ -39,12 +35,13 @@ uint32_t stub_target_cache_get_caps(void)
 
 void stub_target_cache_writeback_all(void)
 {
-    Cache_WriteBack_All();
+    stub_target_cache_sync_twice(CACHE_MAP_FLASH_CACHE, 0, 0, CACHE_WRITEBACK_ENA);
 }
 
 void stub_target_cache_writeback_addr(uint32_t vaddr, uint32_t size)
 {
-    Cache_WriteBack_Addr(vaddr, size);
+    stub_target_cache_align_range(MIN_CACHE_LINE_SIZE, &vaddr, &size);
+    stub_target_cache_sync_twice(CACHE_MAP_FLASH_CACHE, vaddr, size, CACHE_WRITEBACK_ENA);
 }
 
 void stub_target_cache_invalidate_all(void)
@@ -70,12 +67,14 @@ void stub_target_cache_start(void)
 int stub_target_cache_is_enabled(void)
 {
     uint32_t icache_ctrl = REG_READ(CACHE_L1_ICACHE_CTRL_REG);
-    if (icache_ctrl & (CACHE_L1_ICACHE_SHUT_IBUS0 | CACHE_L1_ICACHE_SHUT_IBUS1))
+    if (icache_ctrl & (CACHE_L1_ICACHE_SHUT_IBUS0 | CACHE_L1_ICACHE_SHUT_IBUS1)) {
         return 0;
+    }
 
     uint32_t dcache_ctrl = REG_READ(CACHE_L1_DCACHE_CTRL_REG);
-    if (dcache_ctrl & (CACHE_L1_DCACHE_SHUT_DBUS0 | CACHE_L1_DCACHE_SHUT_DBUS1))
+    if (dcache_ctrl & (CACHE_L1_DCACHE_SHUT_DBUS0 | CACHE_L1_DCACHE_SHUT_DBUS1)) {
         return 0;
+    }
 
     return stub_target_mmu_has_valid_entry();
 }

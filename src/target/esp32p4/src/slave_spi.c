@@ -20,10 +20,12 @@
 
 #include <target/slave_spi.h>
 
+#include <private/cache_sync.h>
 #include <private/helpers.h>
 #include <private/spi_slave_protocol.h>
 
 #include <soc/axi_dma_reg.h>
+#include <soc/cache_reg.h>
 #include <soc/interrupt_core0_reg.h>
 #include <soc/spi_reg.h>
 
@@ -62,14 +64,13 @@ static uint32_t s_rx_len;
 /* P4 AXI-DMA is coherent with L2 but not L1 D-cache, so DMA buffers/descriptors
  * only need L1 D-cache maintenance (the shared stub_target_cache_* helpers also
  * touch L2). */
-extern int Cache_WriteBack_Addr(uint32_t map, uint32_t addr, uint32_t size);
 extern int Cache_Invalidate_Addr(uint32_t map, uint32_t addr, uint32_t size);
-
-#define CACHE_MAP_L1_DCACHE BIT(4)
 
 static inline void dcache_writeback(const void *addr, uint32_t size)
 {
-    Cache_WriteBack_Addr(CACHE_MAP_L1_DCACHE, (uint32_t)(uintptr_t)addr, size);
+    uint32_t vaddr = (uint32_t)(uintptr_t)addr;
+    stub_target_cache_align_range(MIN_DCACHE_LINE_SIZE, &vaddr, &size);
+    stub_target_cache_sync_twice(CACHE_MAP_L1_DCACHE, vaddr, size, CACHE_WRITEBACK_ENA);
 }
 
 static inline void dcache_invalidate(const void *addr, uint32_t size)
