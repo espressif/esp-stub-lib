@@ -5,6 +5,7 @@
  */
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #include <esp-stub-lib/bit_utils.h>
@@ -339,6 +340,35 @@ uint32_t __attribute__((weak)) stub_target_flash_get_flash_id(void)
     return stub_target_flash_get_config()->flash_id;
 }
 
+typedef struct {
+    uint32_t spi_ctrl;
+} stub_esp32c5_flash_state_t;
+
+size_t stub_target_flash_state_size(void)
+{
+    return sizeof(stub_esp32c5_flash_state_t);
+}
+
+void stub_target_flash_state_save(void *state)
+{
+    if (!state) {
+        return;
+    }
+
+    stub_esp32c5_flash_state_t *s = state;
+    s->spi_ctrl = REG_READ(SPI_MEM_CTRL_REG(FLASH_SPI_NUM));
+}
+
+void stub_target_flash_state_restore(const void *state)
+{
+    if (!state) {
+        return;
+    }
+
+    const stub_esp32c5_flash_state_t *s = state;
+    REG_WRITE(SPI_MEM_CTRL_REG(FLASH_SPI_NUM), s->spi_ctrl);
+}
+
 bool stub_target_flash_needs_attach(void)
 {
     return !stub_target_cache_is_enabled();
@@ -346,12 +376,17 @@ bool stub_target_flash_needs_attach(void)
 
 void stub_target_flash_init(void *state, stub_lib_flash_attach_policy_t attach_policy)
 {
-    (void)state;
-
     if (attach_policy == STUB_LIB_FLASH_ATTACH_ALWAYS || stub_target_flash_needs_attach()) {
         STUB_LOGD("Attach spi flash...\n");
         stub_target_flash_attach(0, 0);
     }
+
+    stub_target_flash_state_save(state);
+
+    /* Sector erase sends its address in the configured read line mode, so a
+     * DIO/QIO read mode left by the ROM boot silently drops the erase. */
+    REG_CLR_BIT(SPI_MEM_CTRL_REG(FLASH_SPI_NUM),
+                SPI_MEM_FREAD_QIO | SPI_MEM_FREAD_QUAD | SPI_MEM_FREAD_DIO | SPI_MEM_FREAD_DUAL);
 
     REG_SET_BIT(SPI_MEM_USER_REG(1), SPI_MEM_USR_COMMAND);
 }
