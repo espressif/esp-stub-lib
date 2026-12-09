@@ -24,6 +24,9 @@
 #define DEFAULT_TIMEOUT_US        10000U
 #define ERASE_PER_KB_TIMEOUT_US   100000U
 #define WRITE_PER_KB_TIMEOUT_US   40000U
+// An erase started with stub_lib_flash_start_next_erase() can still be running
+// when the next operation starts, so the initial wait must allow for a whole block erase
+#define PENDING_ERASE_TIMEOUT_US  (STUB_FLASH_BLOCK_SIZE / 1024 * ERASE_PER_KB_TIMEOUT_US)
 
 // AES-XTS encryption block sizes for encrypted flash write operations
 // The hardware AES-XTS engine can process multiple 128-bit blocks simultaneously when
@@ -122,7 +125,7 @@ static int stub_target_flash_4byte_write_unencrypted(int spi_num,
                                                      uint32_t size,
                                                      uint64_t timeout_us)
 {
-    if (stub_lib_flash_wait_ready(timeout_us) != STUB_LIB_OK) {
+    if (stub_lib_flash_wait_ready(PENDING_ERASE_TIMEOUT_US) != STUB_LIB_OK) {
         return STUB_LIB_ERR_TIMEOUT;
     }
 
@@ -167,7 +170,7 @@ static int stub_target_flash_4byte_write_encrypted(int spi_num,
         goto cleanup;
     }
 
-    if (stub_lib_flash_wait_ready(timeout_us) != STUB_LIB_OK) {
+    if (stub_lib_flash_wait_ready(PENDING_ERASE_TIMEOUT_US) != STUB_LIB_OK) {
         goto cleanup;
     }
 
