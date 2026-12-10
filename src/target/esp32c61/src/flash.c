@@ -13,11 +13,15 @@
 #include <esp-stub-lib/soc_utils.h>
 
 #include <target/cache.h>
+#include <target/clock.h>
 #include <target/flash.h>
 
 #include <private/flash_commands.h>
 
+#include <soc/pcr_reg.h>
 #include <soc/spi_mem_compat.h>
+
+extern uint32_t esp_rom_get_xtal_freq(void);
 
 /* ECO version from ROM - used to route to correct ROM functions */
 extern uint32_t _rom_eco_version;
@@ -332,6 +336,15 @@ void stub_target_flash_set_4byte_cache_mode(bool enable)
     } else {
         disable_4byte_cache_mode();
     }
+}
+
+uint32_t stub_target_flash_get_src_freq_mhz(void)
+{
+    /* XTAL, RC_FAST or the 480 MHz PLL, the unused value as the fastest source */
+    static const uint16_t src_mhz[] = { 17, 480, 480 };
+    uint32_t sel = REG_GET_FIELD(PCR_MSPI_CLK_CONF_REG, PCR_MSPI_FUNC_CLK_SEL);
+    uint32_t src = sel == 0 ? esp_rom_get_xtal_freq() / MHZ : src_mhz[sel - 1];
+    return src / (REG_GET_FIELD(PCR_MSPI_CLK_CONF_REG, PCR_MSPI_FAST_DIV_NUM) + 1);
 }
 
 bool stub_target_flash_needs_attach(void)
