@@ -12,6 +12,7 @@
 
 #include <soc/hp_sys_clkrst_reg.h>
 #include <soc/pmu_reg.h>
+#include <soc/rtc_wdt_reg.h>
 #include <soc/soc.h>
 
 #define HP_CALI_DBIAS_DEFAULT     26U
@@ -61,4 +62,22 @@ uint32_t stub_target_get_apb_freq(void)
     uint32_t apb_div = REG_GET_FIELD(HP_SYS_CLKRST_APB_FREQ_CTRL0_REG, HP_SYS_CLKRST_REG_APB_CLK_DIV_NUM) + 1U;
 
     return stub_target_get_cpu_freq() * cpu_div / sys_div / apb_div;
+}
+
+#define RTC_WDT_WDT_KEY 0x50D83AA1
+#define RTC_WDT_SWD_KEY 0x50D83AA1
+
+void stub_target_clock_disable_watchdogs(void)
+{
+    // Disable RWDT (RTC Watchdog)
+    REG_SET_BIT(RTC_WDT_INT_CLR_REG, RTC_WDT_LP_WDT_INT_CLR);
+    WRITE_PERI_REG(RTC_WDT_WPROTECT_REG, RTC_WDT_WDT_KEY);
+    WRITE_PERI_REG(RTC_WDT_CONFIG0_REG, 0x0);
+    WRITE_PERI_REG(RTC_WDT_WPROTECT_REG, 0x0);
+
+    // Configure SWD (Super Watchdog) to autofeed
+    REG_SET_BIT(RTC_WDT_INT_CLR_REG, RTC_WDT_SUPER_WDT_INT_CLR);
+    WRITE_PERI_REG(RTC_WDT_SWD_WPROTECT_REG, RTC_WDT_SWD_KEY);
+    SET_PERI_REG_MASK(RTC_WDT_SWD_CONFIG_REG, RTC_WDT_SWD_AUTO_FEED_EN);
+    WRITE_PERI_REG(RTC_WDT_SWD_WPROTECT_REG, 0x0);
 }
