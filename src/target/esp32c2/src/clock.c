@@ -4,12 +4,16 @@
  * SPDX-License-Identifier: Apache-2.0 OR MIT
  */
 
+#include <stdbool.h>
 #include <stdint.h>
 
-#include <soc_utils.h>
+#include <esp-stub-lib/bit_utils.h>
+#include <esp-stub-lib/soc_utils.h>
 
 #include <target/clock.h>
 
+#include <soc/efuse_reg.h>
+#include <soc/regi2c_dig_reg.h>
 #include <soc/rtc_cntl_reg.h>
 #include <soc/system_reg.h>
 #include <soc/timer_group_reg.h>
@@ -17,6 +21,29 @@
 extern void esp_rom_set_cpu_ticks_per_us(uint32_t ticks_per_us);
 extern uint32_t esp_rom_get_cpu_ticks_per_us(void);
 extern void esp_rom_delay_us(uint32_t us);
+extern void
+esp_rom_regi2c_write_mask(uint8_t block, uint8_t host_id, uint8_t reg_add, uint8_t msb, uint8_t lsb, uint8_t data);
+
+/* ESP-IDF's set_rtc_dig_dbias(): defaults for chips without eFuse PVT data. */
+#define DIG_DBIAS_DEFAULT       26U
+#define RTC_DBIAS_DEFAULT       31U
+
+/*
+ * ESP-IDF's get_rtc_dbias_by_efuse(). The eFuse holds offsets from these
+ * nominal regulator voltages (in mV) at the named dbias points. The
+ * digital and RTC voltages are each a line through two of the points.
+ */
+#define DIG_SLP_DBIAS2_MV       705
+#define DIG_SLP_DBIAS26_STEP_MV 502
+#define DIG_ACT_DBIAS26_STEP_MV 10
+#define RTC_SLP_DBIAS29_MV      1160
+#define RTC_SLP_DBIAS31_STEP_MV 37
+#define RTC_ACT_DBIAS31_STEP_MV 8
+#define RTC_ACT_DBIAS13_MV      860
+
+#define DBIAS_MIN               15U
+#define DBIAS_MAX               31U
+#define DBIAS_SETTLE_US         40
 
 /*
  * The TIMG0 calibration unit measures XTAL frequency by counting XTAL clock
@@ -35,9 +62,9 @@ extern void esp_rom_delay_us(uint32_t us);
  * TIMEOUT_THRES = N_SLOW_CYCLES << 12 = 40960 XTAL cycles ≈ 1 ms at 40 MHz,
  * roughly 7× the expected window — ample margin before declaring failure.
  */
-#define RC_FAST_HZ    17500000UL
-#define N_SLOW_CYCLES 10u
-#define TIMEOUT_THRES (N_SLOW_CYCLES << 12)
+#define RC_FAST_HZ              17500000UL
+#define N_SLOW_CYCLES           10u
+#define TIMEOUT_THRES           (N_SLOW_CYCLES << 12)
 
 static uint32_t s_cpu_freq = 0;
 static uint32_t s_crystal_freq = 0;
@@ -129,8 +156,138 @@ static uint32_t detected_crystal_freq(void)
     return (xtal_mhz < 33) ? 26 * MHZ : 40 * MHZ;
 }
 
+static uint32_t efuse_field(uint32_t reg, uint32_t mask, unsigned shift)
+{
+    return (REG_READ(reg) >> shift) & mask;
+}
+
+static int32_t sign_magnitude(uint32_t value, uint32_t sign_bit, uint32_t magnitude_mask)
+{
+    return (value & sign_bit) ? -(int32_t)(value & magnitude_mask) : (int32_t)value;
+}
+
+static bool has_pvt_dbias_calibration(void)
+{
+    uint32_t major = efuse_field(EFUSE_RD_BLK2_DATA1_REG, EFUSE_BLK_VERSION_MAJOR_V, EFUSE_BLK_VERSION_MAJOR_S);
+    uint32_t minor = efuse_field(EFUSE_RD_BLK2_DATA1_REG, EFUSE_BLK_VERSION_MINOR_V, EFUSE_BLK_VERSION_MINOR_S);
+
+    /* Same block-version test as ESP-IDF's set_rtc_dig_dbias() (dbias scheme 1). */
+    return major > 0U || minor >= 1U;
+}
+
+/* ESP-IDF's get_rtc_dbias_by_efuse(): lowest RTC dbias whose voltage reaches the digital voltage. */
+static uint32_t get_rtc_dbias(uint32_t dig_dbias)
+{
+    int32_t dig_slp_dbias2 =
+        sign_magnitude(efuse_field(EFUSE_RD_BLK2_DATA3_REG, EFUSE_DIG_LDO_SLP_DBIAS2_V, EFUSE_DIG_LDO_SLP_DBIAS2_S),
+                       BIT(6),
+                       0x3FU);
+    int32_t dig_slp_dbias26 =
+        sign_magnitude(efuse_field(EFUSE_RD_BLK2_DATA3_REG, EFUSE_DIG_LDO_SLP_DBIAS26_V, EFUSE_DIG_LDO_SLP_DBIAS26_S),
+                       BIT(7),
+                       0x7FU);
+    uint32_t dig_act_dbias26_lo =
+        efuse_field(EFUSE_RD_BLK2_DATA3_REG, EFUSE_DIG_LDO_ACT_DBIAS26_V, EFUSE_DIG_LDO_ACT_DBIAS26_S);
+    uint32_t dig_act_dbias26_hi =
+        efuse_field(EFUSE_RD_BLK2_DATA4_REG, EFUSE_DIG_LDO_ACT_DBIAS26_1_V, EFUSE_DIG_LDO_ACT_DBIAS26_1_S);
+    int32_t dig_act_dbias26 = sign_magnitude((dig_act_dbias26_hi << 3) | dig_act_dbias26_lo, BIT(5), 0x1FU);
+    int32_t dig_act_step =
+        sign_magnitude(efuse_field(EFUSE_RD_BLK2_DATA4_REG, EFUSE_DIG_LDO_ACT_STEPD10_V, EFUSE_DIG_LDO_ACT_STEPD10_S),
+                       BIT(3),
+                       0x7U);
+    int32_t rtc_slp_dbias29 =
+        sign_magnitude(efuse_field(EFUSE_RD_BLK2_DATA4_REG, EFUSE_RTC_LDO_SLP_DBIAS29_V, EFUSE_RTC_LDO_SLP_DBIAS29_S),
+                       BIT(8),
+                       0xFFU);
+    int32_t rtc_slp_dbias31 =
+        sign_magnitude(efuse_field(EFUSE_RD_BLK2_DATA4_REG, EFUSE_RTC_LDO_SLP_DBIAS31_V, EFUSE_RTC_LDO_SLP_DBIAS31_S),
+                       BIT(5),
+                       0x1FU);
+    uint32_t rtc_act_dbias31_lo =
+        efuse_field(EFUSE_RD_BLK2_DATA4_REG, EFUSE_RTC_LDO_ACT_DBIAS31_V, EFUSE_RTC_LDO_ACT_DBIAS31_S);
+    uint32_t rtc_act_dbias31_hi =
+        efuse_field(EFUSE_RD_BLK2_DATA5_REG, EFUSE_RTC_LDO_ACT_DBIAS31_1_V, EFUSE_RTC_LDO_ACT_DBIAS31_1_S);
+    int32_t rtc_act_dbias31 = sign_magnitude((rtc_act_dbias31_hi << 3) | rtc_act_dbias31_lo, BIT(5), 0x1FU);
+    int32_t rtc_act_dbias13 =
+        sign_magnitude(efuse_field(EFUSE_RD_BLK2_DATA5_REG, EFUSE_RTC_LDO_ACT_DBIAS13_V, EFUSE_RTC_LDO_ACT_DBIAS13_S),
+                       BIT(7),
+                       0x7FU);
+
+    /* Digital voltages at dbias 2, 9 and 26, in sleep (slp) and active (act) mode. */
+    dig_slp_dbias2 += DIG_SLP_DBIAS2_MV;
+    dig_slp_dbias26 += dig_slp_dbias2 + DIG_SLP_DBIAS26_STEP_MV;
+    dig_act_dbias26 += dig_slp_dbias26 + DIG_ACT_DBIAS26_STEP_MV;
+    int32_t dig_slp_dbias9 = dig_slp_dbias26 - (dig_slp_dbias26 - dig_slp_dbias2) * 17 / 24;
+    int32_t dig_act_dbias9 = dig_slp_dbias9 + (dig_act_dbias26 - dig_slp_dbias26) - dig_act_step * 17 / 10;
+
+    /* RTC voltages at dbias 13, 29 and 31. */
+    rtc_slp_dbias29 += RTC_SLP_DBIAS29_MV;
+    rtc_slp_dbias31 += rtc_slp_dbias29 + RTC_SLP_DBIAS31_STEP_MV;
+    rtc_act_dbias31 += rtc_slp_dbias31 + RTC_ACT_DBIAS31_STEP_MV;
+    rtc_act_dbias13 += RTC_ACT_DBIAS13_MV;
+
+    int32_t dig_slope = (dig_act_dbias26 - dig_act_dbias9) / 17;
+    int32_t dig_offset = dig_act_dbias26 - dig_slope * 26;
+    int32_t dig_voltage = dig_slope * (int32_t)dig_dbias + dig_offset;
+
+    int32_t rtc_slope = (rtc_act_dbias31 - rtc_act_dbias13) / 18;
+    int32_t rtc_offset = rtc_act_dbias31 - rtc_slope * 31;
+
+    for (uint32_t dbias = DBIAS_MIN; dbias <= DBIAS_MAX; ++dbias) {
+        if (rtc_slope * (int32_t)dbias + rtc_offset >= dig_voltage) {
+            return dbias;
+        }
+    }
+    return RTC_DBIAS_DEFAULT;
+}
+
+static void get_dbias(uint32_t *rtc_dbias, uint32_t *dig_dbias)
+{
+    *rtc_dbias = RTC_DBIAS_DEFAULT;
+    *dig_dbias = DIG_DBIAS_DEFAULT;
+
+    if (!has_pvt_dbias_calibration()) {
+        return;
+    }
+
+    uint32_t hvt = efuse_field(EFUSE_RD_BLK2_DATA3_REG, EFUSE_DIG_DBIAS_HVT_V, EFUSE_DIG_DBIAS_HVT_S);
+    if (hvt == 0U) {
+        return;
+    }
+
+    *dig_dbias = hvt;
+    *rtc_dbias = get_rtc_dbias(hvt);
+}
+
+static void set_regulator_dbias(uint32_t rtc_dbias, uint32_t dig_dbias)
+{
+    esp_rom_regi2c_write_mask(I2C_DIG_REG,
+                              I2C_DIG_REG_HOSTID,
+                              I2C_DIG_REG_EXT_RTC_DREG,
+                              I2C_DIG_REG_EXT_RTC_DREG_MSB,
+                              I2C_DIG_REG_EXT_RTC_DREG_LSB,
+                              (uint8_t)rtc_dbias);
+    esp_rom_regi2c_write_mask(I2C_DIG_REG,
+                              I2C_DIG_REG_HOSTID,
+                              I2C_DIG_REG_EXT_DIG_DREG,
+                              I2C_DIG_REG_EXT_DIG_DREG_MSB,
+                              I2C_DIG_REG_EXT_DIG_DREG_LSB,
+                              (uint8_t)dig_dbias);
+}
+
 void stub_target_clock_init(void)
 {
+    uint32_t rtc_dbias;
+    uint32_t dig_dbias;
+
+    /*
+     * The ROM leaves the regulators at their reset value. Set the voltage
+     * ESP-IDF calibrates for 120 MHz before switching the CPU to the PLL.
+     */
+    get_dbias(&rtc_dbias, &dig_dbias);
+    set_regulator_dbias(rtc_dbias, dig_dbias);
+    esp_rom_delay_us(DBIAS_SETTLE_US);
+
     /*
      * TODO: Increase CPU frequency to at least 80 MHz for 26 MHz crystal.
      */
