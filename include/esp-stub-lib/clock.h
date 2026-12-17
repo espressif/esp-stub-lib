@@ -6,6 +6,8 @@
 
 #pragma once
 
+#include <esp-stub-lib/uart.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif // __cplusplus
@@ -14,6 +16,18 @@ extern "C" {
  * @brief Initialize clock to higher CPU frequency if possible
  */
 void stub_lib_clock_init(void);
+
+/**
+ * @brief Initialize clock to higher CPU frequency while preserving UART baud rate
+ *
+ * On targets where the UART is clocked from APB_CLK (ESP32 and ESP32-S2), waits for
+ * TX idle and rescales the hardware UART divider across the APB frequency change so
+ * any ROM-autobauded baud rate is preserved. On targets whose UART runs from XTAL_CLK,
+ * this behaves identically to stub_lib_clock_init().
+ *
+ * @param uart_num UART port whose baud rate should be preserved
+ */
+void stub_lib_clock_init_preserve_uart(uart_port_t uart_num);
 
 /**
  * @brief Disable watchdogs

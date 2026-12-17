@@ -76,6 +76,7 @@ static void example_security(void)
 static void __attribute__((unused)) test_clock_init(void)
 {
     stub_lib_clock_init();
+    stub_lib_clock_init_preserve_uart(UART_NUM_0);
     stub_lib_clock_disable_watchdogs();
     stub_lib_clock_enable_perf_counter();
 }

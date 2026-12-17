@@ -68,3 +68,16 @@ void __attribute__((weak)) stub_target_uart_set_rx_timeout(uint8_t uart_num, uin
     (void)timeout;
 #endif
 }
+
+void __attribute__((weak)) stub_target_uart_pre_clock_change(uint8_t uart_num, stub_target_uart_clock_state_t *state)
+{
+    (void)uart_num;
+    (void)state;
+}
+
+void __attribute__((weak)) stub_target_uart_post_clock_change(uint8_t uart_num,
+                                                              const stub_target_uart_clock_state_t *state)
+{
+    (void)uart_num;
+    (void)state;
+}

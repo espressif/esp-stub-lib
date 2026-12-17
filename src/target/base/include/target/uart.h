@@ -62,3 +62,30 @@ void stub_target_rom_uart_attach(void *rxBuffer);
  * @param clock Clock frequency (may be calculated internally by some targets)
  */
 void stub_target_rom_uart_init(uint8_t uart_no, uint32_t clock);
+
+typedef struct {
+    uint32_t apb_mhz;
+    uint32_t clk_div;
+} stub_target_uart_clock_state_t;
+
+/**
+ * @brief Snapshot UART clock divider before a system clock change
+ *
+ * On targets where the UART is clocked from APB_CLK (ESP32 and ESP32-S2), waits for
+ * TX idle and captures the current APB frequency and hardware divider so
+ * stub_target_uart_post_clock_change() can rescale it. Weak default is a no-op.
+ *
+ * @param uart_num UART port number
+ * @param state State filled for stub_target_uart_post_clock_change()
+ */
+void stub_target_uart_pre_clock_change(uint8_t uart_num, stub_target_uart_clock_state_t *state);
+
+/**
+ * @brief Rescale UART clock divider after a system clock change
+ *
+ * Pairs with stub_target_uart_pre_clock_change(). Weak default is a no-op.
+ *
+ * @param uart_num UART port number
+ * @param state State captured by stub_target_uart_pre_clock_change()
+ */
+void stub_target_uart_post_clock_change(uint8_t uart_num, const stub_target_uart_clock_state_t *state);
