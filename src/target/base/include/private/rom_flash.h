@@ -90,6 +90,16 @@ int esp_rom_spiflash_unlock(void);
 int esp_rom_spiflash_erase_area(uint32_t start_addr, uint32_t area_len);
 
 /**
+ * @brief Set the address phase length of SPI flash commands
+ *
+ * Not present in the ESP8266, ESP32, ESP32-S2 and ESP32-C3 ROMs.
+ *
+ * @param spi_num SPI host number
+ * @param addr_bits Address phase length in bits
+ */
+void esp_rom_spi_set_address_bit_len(int spi_num, int addr_bits);
+
+/**
  * @brief Check if Flash is OPI.
  *
  * @return true if eFuse indicates an OPI flash is attached.

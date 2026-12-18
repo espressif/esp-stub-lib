@@ -25,7 +25,6 @@
 
 extern esp_rom_spiflash_legacy_data_t *rom_spiflash_legacy_data;
 extern void esp_rom_spi_set_op_mode(int spi_num, spi_flash_mode_t mode);
-extern void esp_rom_spi_set_address_bit_len(int spi_num, int addr_bits);
 
 /* ECO version from ROM - used to route to correct ROM functions */
 extern uint32_t _rom_eco_version;

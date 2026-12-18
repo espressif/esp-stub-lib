@@ -22,6 +22,18 @@ uint32_t stub_target_flash_get_spiconfig_efuse(void)
     return esp_rom_efuse_get_flash_gpio_info();
 }
 
+#define FLASH_ERASE_ADDR_BITLEN 24
+
+/*
+ * The ESP32-C3 ROM rom_spiflash_legacy_funcs starts at read_sub_len (no se/be_addr_bit_len),
+ * and the ROM has no esp_rom_spi_set_address_bit_len.
+ */
+void stub_target_flash_set_erase_addr_bit_len(bool block)
+{
+    (void)block;
+    REG_SET_FIELD(SPI_MEM_USER1_REG(FLASH_SPI_NUM), SPI_MEM_USR_ADDR_BITLEN, FLASH_ERASE_ADDR_BITLEN - 1);
+}
+
 void stub_target_spi_wait_ready(void)
 {
     /* There is no HW arbiter on SPI0, so we need to wait for it to be ready */

@@ -13,6 +13,8 @@
 #define SPI_CMD_REG       (SPI_BASE_REG + 0x00)
 #define SPI_RD_STATUS_REG (SPI_BASE_REG + 0x10)
 #define SPI_ADDR_REG      (SPI_BASE_REG + 0x04)
+#define SPI_USER_REG      (SPI_BASE_REG + 0x1C)
+#define SPI_USR_DUMMY     BIT(29)
 #define SPI_FLASH_WREN    BIT(30)
 #define SPI_FLASH_RDID    BIT(28)
 #define SPI_FLASH_RDSR    BIT(27)
@@ -29,6 +31,8 @@
 #define SPI_MEM_ADDR_REG(i)       SPI_ADDR_REG
 #define SPI_MEM_CMD_REG(i)        SPI_CMD_REG
 #define SPI_MEM_RD_STATUS_REG(i)  SPI_RD_STATUS_REG
+#define SPI_MEM_USER_REG(i)       SPI_USER_REG
 #define SPI_MEM_FLASH_SE          SPI_FLASH_SE
 #define SPI_MEM_FLASH_BE          SPI_FLASH_BE
 #define SPI_MEM_FLASH_RDSR        SPI_FLASH_RDSR
+#define SPI_MEM_USR_DUMMY         SPI_USR_DUMMY

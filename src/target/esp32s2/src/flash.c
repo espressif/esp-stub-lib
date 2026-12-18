@@ -23,6 +23,7 @@ extern void spi_common_set_flash_cs_timing(void);
 
 enum {
     SPI_USER_REG_ID = 0,
+    SPI_USER1_REG_ID,
     SPI_CLOCK_REG_ID,
     SPI_CTRL_REG_ID,
     SPI_REGS_NUM,
@@ -72,6 +73,7 @@ void stub_target_flash_state_save(void *state)
 
     stub_esp32s2_flash_state_t *s = state;
     s->spi_regs[SPI_USER_REG_ID] = READ_PERI_REG(SPI_MEM_USER_REG(FLASH_SPI_NUM));
+    s->spi_regs[SPI_USER1_REG_ID] = READ_PERI_REG(SPI_MEM_USER1_REG(FLASH_SPI_NUM));
     s->spi_regs[SPI_CLOCK_REG_ID] = READ_PERI_REG(SPI_MEM_CLOCK_REG(FLASH_SPI_NUM));
     s->spi_regs[SPI_CTRL_REG_ID] = READ_PERI_REG(SPI_MEM_CTRL_REG(FLASH_SPI_NUM));
 }
@@ -86,6 +88,7 @@ void stub_target_flash_state_restore(const void *state)
 
     WRITE_PERI_REG(SPI_MEM_CLOCK_REG(FLASH_SPI_NUM), s->spi_regs[SPI_CLOCK_REG_ID]);
     WRITE_PERI_REG(SPI_MEM_CTRL_REG(FLASH_SPI_NUM), s->spi_regs[SPI_CTRL_REG_ID]);
+    WRITE_PERI_REG(SPI_MEM_USER1_REG(FLASH_SPI_NUM), s->spi_regs[SPI_USER1_REG_ID]);
     WRITE_PERI_REG(SPI_MEM_USER_REG(FLASH_SPI_NUM), s->spi_regs[SPI_USER_REG_ID]);
 }
 
@@ -131,4 +134,13 @@ void stub_target_flash_init(void *state, stub_lib_flash_attach_policy_t attach_p
     }
 
     REG_SET_BIT(SPI_MEM_USER_REG(FLASH_SPI_NUM), SPI_MEM_USR_COMMAND);
+}
+
+#define FLASH_ERASE_ADDR_BITLEN 24
+
+/* The ESP32-S2 ROM has neither rom_spiflash_legacy_funcs nor esp_rom_spi_set_address_bit_len. */
+void stub_target_flash_set_erase_addr_bit_len(bool block)
+{
+    (void)block;
+    REG_SET_FIELD(SPI_MEM_USER1_REG(FLASH_SPI_NUM), SPI_MEM_USR_ADDR_BITLEN, FLASH_ERASE_ADDR_BITLEN - 1);
 }
