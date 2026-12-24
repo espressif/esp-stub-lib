@@ -6,6 +6,7 @@
 
 #include <stdint.h>
 
+#include <esp-stub-lib/bit_utils.h>
 #include <esp-stub-lib/rom_wrappers.h>
 #include <esp-stub-lib/soc_utils.h>
 
@@ -40,6 +41,31 @@ extern uint32_t esp_rom_get_detected_xtal_freq(void);
 extern void rom_i2c_writeReg(uint32_t block, uint32_t host_id, uint32_t reg_add, uint32_t data);
 
 static uint32_t s_cpu_freq = 0;
+
+#define RTC_XTAL_DISABLE_ROM_LOG_BIT BIT(0)
+
+/* Midpoint between 26 and 40 MHz, based on ATE data about CK8M error rates. */
+#define XTAL_FREQ_MIDPOINT_HZ        30500000U
+
+static uint32_t stub_esp32_get_xtal_freq_mhz(void)
+{
+    /*
+     * ESP-IDF stores the XTAL frequency in MHz in both halves of
+     * RTC_CNTL_STORE4_REG, with bit 0 used for RTC_DISABLE_ROM_LOG. Check it
+     * before the ROM function, which trusts RTC_CNTL_STORE5_REG. After a warm
+     * reset that register can still hold the APB frequency of the application,
+     * for example 80 MHz, or 10 or 20 MHz with DFS.
+     */
+    const uint32_t store4 = REG_READ(RTC_CNTL_STORE4_REG);
+    const uint32_t low = store4 & 0xFFFFU;
+    const uint32_t xtal_mhz = low & ~RTC_XTAL_DISABLE_ROM_LOG_BIT;
+    if (low == (store4 >> 16) && (xtal_mhz == 26U || xtal_mhz == 40U)) {
+        return xtal_mhz;
+    }
+
+    /* The ROM estimate drifts with CK8M, so quantize it. It is never 0. */
+    return (esp_rom_get_detected_xtal_freq() < XTAL_FREQ_MIDPOINT_HZ) ? 26U : 40U;
+}
 
 static void stub_esp32_bbpll_write(uint32_t reg, uint32_t value)
 {
@@ -88,11 +114,7 @@ static void stub_esp32_bbpll_configure_320m(uint32_t xtal_freq_mhz)
 
 void stub_target_clock_init(void)
 {
-    uint32_t xtal_freq_hz = esp_rom_get_detected_xtal_freq();
-    uint32_t xtal_freq_mhz = 40U;
-    if (xtal_freq_hz != 0U && xtal_freq_hz < 30500000U) {
-        xtal_freq_mhz = 26U;
-    }
+    uint32_t xtal_freq_mhz = stub_esp32_get_xtal_freq_mhz();
 
     /* Reconfigure the PLL while the CPU is still running from XTAL. */
     REG_SET_FIELD(RTC_CNTL_CLK_CONF_REG, RTC_CNTL_SOC_CLK_SEL, 0U);
@@ -120,6 +142,15 @@ uint32_t stub_target_get_cpu_freq(void)
         return esp_rom_get_cpu_ticks_per_us() * MHZ;
     }
     return s_cpu_freq;
+}
+
+uint32_t stub_target_get_apb_freq(void)
+{
+    /* If APB clock source is PLL, APB is 80 MHz; otherwise it matches XTAL. */
+    if (REG_GET_FIELD(RTC_CNTL_CLK_CONF_REG, RTC_CNTL_SOC_CLK_SEL) == 1U) {
+        return 80U * MHZ;
+    }
+    return stub_esp32_get_xtal_freq_mhz() * MHZ;
 }
 
 #define RTC_CNTL_WDT_KEY 0x50D83AA1
