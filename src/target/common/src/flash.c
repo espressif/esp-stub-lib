@@ -177,9 +177,36 @@ int __attribute__((weak)) stub_target_flash_erase_chip(void)
     return STUB_LIB_FAIL;
 }
 
+/*
+ * ROM uses a user command when dummy_len_plus[1] is nonzero. The stub
+ * always issues built-in RDSR, which needs no dummy or address phase.
+ */
+static void flash_status_prep(void)
+{
+    REG_CLR_BIT(SPI_MEM_USER_REG(FLASH_SPI_NUM), SPI_MEM_USR_DUMMY);
+}
+
+/* Match ROM _esp_rom_spiflash_erase_sector / _erase_block prep. */
+static void flash_erase_prep(bool block)
+{
+    flash_status_prep();
+    stub_target_flash_set_erase_addr_bit_len(block);
+}
+
+void __attribute__((weak)) stub_target_flash_set_erase_addr_bit_len(bool block)
+{
+    uint8_t addr_bits = 24;
+    if (rom_spiflash_legacy_funcs) {
+        addr_bits = block ? rom_spiflash_legacy_funcs->be_addr_bit_len : rom_spiflash_legacy_funcs->se_addr_bit_len;
+    }
+    esp_rom_spi_set_address_bit_len(FLASH_SPI_NUM, addr_bits);
+}
+
 bool __attribute__((weak)) stub_target_flash_is_busy(void)
 {
     stub_target_spi_wait_ready();
+    /* Polling can precede the first erase or follow a different SPI command. */
+    flash_status_prep();
 
     REG_WRITE(SPI_MEM_RD_STATUS_REG(FLASH_SPI_NUM), 0);
     REG_WRITE(SPI_MEM_CMD_REG(FLASH_SPI_NUM), SPI_MEM_FLASH_RDSR);
@@ -193,10 +220,11 @@ bool __attribute__((weak)) stub_target_flash_is_busy(void)
 
 void __attribute__((weak)) stub_target_flash_erase_sector_start(uint32_t addr)
 {
+    flash_erase_prep(false);
     stub_target_flash_write_enable();
     stub_target_spi_wait_ready();
 
-    REG_WRITE(SPI_MEM_ADDR_REG(FLASH_SPI_NUM), addr & 0xffffff);
+    REG_WRITE(SPI_MEM_ADDR_REG(FLASH_SPI_NUM), addr);
     REG_WRITE(SPI_MEM_CMD_REG(FLASH_SPI_NUM), SPI_MEM_FLASH_SE);
     while (REG_READ(SPI_MEM_CMD_REG(FLASH_SPI_NUM)) != 0) {
         /* busy wait */
@@ -207,10 +235,11 @@ void __attribute__((weak)) stub_target_flash_erase_sector_start(uint32_t addr)
 
 void __attribute__((weak)) stub_target_flash_erase_block_start(uint32_t addr)
 {
+    flash_erase_prep(true);
     stub_target_flash_write_enable();
     stub_target_spi_wait_ready();
 
-    REG_WRITE(SPI_MEM_ADDR_REG(FLASH_SPI_NUM), addr & 0xffffff);
+    REG_WRITE(SPI_MEM_ADDR_REG(FLASH_SPI_NUM), addr);
     REG_WRITE(SPI_MEM_CMD_REG(FLASH_SPI_NUM), SPI_MEM_FLASH_BE);
     while (REG_READ(SPI_MEM_CMD_REG(FLASH_SPI_NUM)) != 0) {
         /* busy wait */

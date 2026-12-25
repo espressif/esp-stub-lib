@@ -192,3 +192,12 @@ void stub_target_flash_init(void *state, stub_lib_flash_attach_policy_t attach_p
      */
     REG_SET_BIT(SPI_USER_REG(FLASH_SPI_NUM), SPI_USR_COMMAND);
 }
+
+#define FLASH_ERASE_ADDR_BITLEN 24
+
+/* The ESP32 ROM has neither rom_spiflash_legacy_funcs nor esp_rom_spi_set_address_bit_len. */
+void stub_target_flash_set_erase_addr_bit_len(bool block)
+{
+    (void)block;
+    REG_SET_FIELD(SPI_USER1_REG(FLASH_SPI_NUM), SPI_USR_ADDR_BITLEN, FLASH_ERASE_ADDR_BITLEN - 1);
+}

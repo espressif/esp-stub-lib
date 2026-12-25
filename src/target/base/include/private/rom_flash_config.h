@@ -32,3 +32,6 @@ typedef struct {
     void *wait_idle;
     void *erase_area;
 } esp_rom_spiflash_legacy_funcs_t;
+
+/* Supplied by the ROM linker script on targets with a legacy function table. */
+extern esp_rom_spiflash_legacy_funcs_t *rom_spiflash_legacy_funcs;

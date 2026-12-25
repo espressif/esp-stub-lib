@@ -17,12 +17,10 @@
 #include <target/flash.h>
 
 #include <private/flash_commands.h>
+#include <private/rom_flash.h>
 #include <private/rom_flash_config.h>
 
 #include <soc/spi_mem_compat.h>
-
-/* SPI0 cache read-path helper used to switch to 32-bit flash addressing */
-extern void esp_rom_spi_set_address_bit_len(int spi_num, int addr_bits);
 
 /* ECO version from ROM - used to route to correct ROM functions */
 extern uint32_t _rom_eco_version;

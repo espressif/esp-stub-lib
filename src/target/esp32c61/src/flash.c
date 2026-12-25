@@ -16,12 +16,12 @@
 #include <target/flash.h>
 
 #include <private/flash_commands.h>
+#include <private/rom_flash.h>
 
 #include <soc/spi_mem_compat.h>
 
 /* ECO version from ROM - used to route to correct ROM functions */
 extern uint32_t _rom_eco_version;
-extern void esp_rom_spi_set_address_bit_len(int spi_num, int addr_bits);
 
 extern void esp_rom_opiflash_exec_cmd_eco0(int spi_num,
                                            spi_flash_mode_t mode,

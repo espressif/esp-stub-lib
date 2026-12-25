@@ -205,6 +205,17 @@ void stub_target_flash_attach(uint32_t ishspi, bool legacy);
  */
 bool stub_target_flash_is_busy(void);
 
+/**
+ * @brief Program the address phase length for a hardware sector or block erase
+ *
+ * The default uses the ROM sector or block address length, falling back to
+ * 24 bits if the table pointer is NULL. Targets without the ROM helper or
+ * a compatible table must override this function.
+ *
+ * @param block true for 64KB block erase, false for 4KB sector erase
+ */
+void stub_target_flash_set_erase_addr_bit_len(bool block);
+
 void stub_target_spi_wait_ready(void);
 
 /**
