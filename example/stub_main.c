@@ -16,6 +16,7 @@
 #include <esp-stub-lib/md5.h>
 #include <esp-stub-lib/mem_utils.h>
 #include <esp-stub-lib/miniz.h>
+#include <esp-stub-lib/rom_wrappers.h>
 #include <esp-stub-lib/sdio.h>
 #include <esp-stub-lib/security.h>
 #include <esp-stub-lib/sha256.h>
@@ -249,9 +250,19 @@ static __attribute__((unused)) int handle_test2(va_list ap)
     return 0;
 }
 
-static const struct stub_cmd_handler cmd_handlers[] = { { ESP_STUB_CMD_TEST1, "CMD_TEST1", handle_test1 },
-                                                        { ESP_STUB_CMD_TEST2, "CMD_TEST2", handle_test2 },
-                                                        { 0, NULL, NULL } };
+static int handle_test_reset(va_list ap)
+{
+    (void)ap;
+    stub_lib_software_reset();
+    return ESP_STUB_FAIL;
+}
+
+static const struct stub_cmd_handler cmd_handlers[] = {
+    { ESP_STUB_CMD_TEST1, "CMD_TEST1", handle_test1 },
+    { ESP_STUB_CMD_TEST2, "CMD_TEST2", handle_test2 },
+    { ESP_STUB_CMD_TEST_RESET, "CMD_TEST_RESET", handle_test_reset },
+    { 0, NULL, NULL }
+};
 
 int stub_main(int cmd, ...) __attribute__((used));
 

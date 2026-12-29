@@ -105,6 +105,7 @@ down to "we already have that."
 | Bit ops | `BIT()`, `IS_ALIGNED()` from `<esp-stub-lib/bit_utils.h>` | `(1 << n)`, `(1U << n)` |
 | Delays | `stub_lib_delay_us()` from `<esp-stub-lib/rom_wrappers.h>` | Raw `ets_delay_us()` |
 | CRC | `stub_lib_crc16_le()` from `<esp-stub-lib/rom_wrappers.h>` | Raw `crc16_le()` |
+| Reset | `stub_lib_software_reset()` from `<esp-stub-lib/rom_wrappers.h>` | Raw `software_reset()` |
 
 If a wrapper or macro exists, use it. Local copies drift and cause conflicts.
 

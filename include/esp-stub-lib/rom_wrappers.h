@@ -29,6 +29,14 @@ void stub_lib_delay_us(uint32_t us);
  */
 uint16_t stub_lib_crc16_le(uint16_t crc, const uint8_t *buf, uint32_t len);
 
+/**
+ * @brief Reset the CPU and the digital peripherals with the ROM software reset.
+ *
+ * Strapping pins are not sampled again, so a chip started in download mode
+ * boots back into the ROM loader. Does not return.
+ */
+void stub_lib_software_reset(void);
+
 #ifdef __cplusplus
 }
 #endif // __cplusplus
