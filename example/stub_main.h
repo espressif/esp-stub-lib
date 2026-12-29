@@ -10,6 +10,7 @@
 enum esp_stub_cmd {
     ESP_STUB_CMD_TEST1 = 0x00,
     ESP_STUB_CMD_TEST2 = 0x01,
+    ESP_STUB_CMD_TEST_RESET = 0x02,
     ESP_STUB_CMD_FLASH_MAX_ID = 0x01,
 };
 
